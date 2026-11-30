@@ -1,0 +1,62 @@
+# 공용 데이터를 모아 GitHub Pages에 정적 JSON으로 게시한다(ADR-0013). 배포는 main에서만 한다.
+name: publish
+
+on:
+  schedule:
+    - cron: '*/30 20-23,0-15 * * *' # KST 05:00~00:59, 30분마다
+  push:
+    paths: [collect.py, test_collect.py, .github/workflows/publish.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      failed: ${{ steps.collect.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 테스트
+        run: python -m unittest -v test_collect
+      - name: 수집
+        id: collect
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SEOUL_OPENDATA_KEY: ${{ secrets.SEOUL_OPENDATA_KEY }}
+        run: python collect.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  report:
+    if: always() && needs.build.outputs.failed != ''
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 실패한 출처
+        run: |
+          echo "직전 게시본을 유지한 출처: ${{ needs.build.outputs.failed }}"
+          exit 1
