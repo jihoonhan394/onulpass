@@ -1,0 +1,53 @@
+# Actions secret 3개가 실제 API에서 통하는지 본다. 키는 출력하지 않는다.
+name: keycheck
+
+on:
+  push:
+    paths: [.github/workflows/keycheck.yml]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      SEOUL_OPENDATA_KEY: ${{ secrets.SEOUL_OPENDATA_KEY }}
+      KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+    steps:
+      - name: 길이
+        run: |
+          echo "DATA_GO_KR_KEY=${#DATA_GO_KR_KEY} SEOUL_OPENDATA_KEY=${#SEOUL_OPENDATA_KEY} KAKAO_REST_KEY=${#KAKAO_REST_KEY}"
+          test ${#DATA_GO_KR_KEY} -eq 64 && test ${#SEOUL_OPENDATA_KEY} -eq 32 && test ${#KAKAO_REST_KEY} -eq 32
+
+      - name: DATA_GO_KR_KEY (지하철알림)
+        run: |
+          d=$(TZ=Asia/Seoul date +%Y%m%d)
+          code=$(curl -s -m 30 -o r.txt -w '%{http_code}' -G https://apis.data.go.kr/B553766/ntce/getNtceList \
+            --data-urlencode "serviceKey=$DATA_GO_KR_KEY" -d pageNo=1 -d numOfRows=1 -d dataType=JSON \
+            -d srchStartNoftOcrnYmd=$d -d srchEndNoftOcrnYmd=$d)
+          echo "http=$code $(grep -o '"resultCode":"[^"]*"\|"resultMsg":"[^"]*"\|returnAuthMsg>[^<]*' r.txt | head -2 | tr '\n' ' ')"
+          test "$code" = 200 && grep -q '"resultCode":"00"' r.txt
+
+      - name: SEOUL_OPENDATA_KEY (TOPIS 공지)
+        run: |
+          code=$(curl -s -m 30 -o r.txt -w '%{http_code}' "http://openapi.seoul.go.kr:8088/$SEOUL_OPENDATA_KEY/xml/NoticeList/1/1/")
+          echo "http=$code $(grep -o '<CODE>[^<]*</CODE>' r.txt | head -1)"
+          test "$code" = 200 && grep -q '<CODE>INFO-\(000\|200\)</CODE>' r.txt
+
+      - name: KAKAO_REST_KEY (장소 검색)
+        run: |
+          code=$(curl -s -m 30 -o r.txt -w '%{http_code}' -G https://dapi.kakao.com/v2/local/search/keyword.json \
+            --data-urlencode "query=서울역" -d size=1 -H "Authorization: KakaoAK $KAKAO_REST_KEY")
+          echo "http=$code $(grep -o '"total_count":[0-9]*' r.txt | head -1)"
+          test "$code" = 200
+
+      - name: 기상청 단기예보 (활용신청 여부, 실패해도 계속)
+        continue-on-error: true
+        run: |
+          d=$(TZ=Asia/Seoul date -d '-1 hour' +%Y%m%d); t=$(TZ=Asia/Seoul date -d '-1 hour' +%H00)
+          code=$(curl -s -m 30 -o r.txt -w '%{http_code}' -G https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst \
+            --data-urlencode "serviceKey=$DATA_GO_KR_KEY" -d pageNo=1 -d numOfRows=1 -d dataType=JSON \
+            -d base_date=$d -d base_time=$t -d nx=60 -d ny=127)
+          echo "http=$code $(grep -o '"resultCode":"[^"]*"\|"resultMsg":"[^"]*"\|returnAuthMsg>[^<]*' r.txt | head -2 | tr '\n' ' ') $(head -c 120 r.txt | tr -d '\n' | grep -v serviceKey)"
+          test "$code" = 200 && grep -q '"resultCode":"00"' r.txt
