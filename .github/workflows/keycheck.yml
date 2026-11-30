@@ -26,8 +26,8 @@ jobs:
           code=$(curl -s -m 30 -o r.txt -w '%{http_code}' -G https://apis.data.go.kr/B553766/ntce/getNtceList \
             --data-urlencode "serviceKey=$DATA_GO_KR_KEY" -d pageNo=1 -d numOfRows=1 -d dataType=JSON \
             -d srchStartNoftOcrnYmd=$d -d srchEndNoftOcrnYmd=$d)
-          echo "http=$code $(grep -o '"resultCode":"[^"]*"\|"resultMsg":"[^"]*"\|returnAuthMsg>[^<]*' r.txt | head -2 | tr '\n' ' ')"
-          test "$code" = 200 && grep -q '"resultCode":"00"' r.txt
+          echo "http=$code $(grep -o '"resultCode" *: *"[^"]*"\|"resultMsg" *: *"[^"]*"\|returnAuthMsg>[^<]*' r.txt | head -2 | tr '\n' ' ')"
+          test "$code" = 200 && grep -q '"resultCode" *: *"00"' r.txt
 
       - name: SEOUL_OPENDATA_KEY (TOPIS 공지)
         run: |
@@ -39,7 +39,7 @@ jobs:
         run: |
           code=$(curl -s -m 30 -o r.txt -w '%{http_code}' -G https://dapi.kakao.com/v2/local/search/keyword.json \
             --data-urlencode "query=서울역" -d size=1 -H "Authorization: KakaoAK $KAKAO_REST_KEY")
-          echo "http=$code $(grep -o '"total_count":[0-9]*' r.txt | head -1)"
+          echo "http=$code $(grep -o '"total_count" *: *[0-9]*' r.txt | head -1)"
           test "$code" = 200
 
       - name: 기상청 단기예보 (활용신청 여부, 실패해도 계속)
@@ -49,5 +49,5 @@ jobs:
           code=$(curl -s -m 30 -o r.txt -w '%{http_code}' -G https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst \
             --data-urlencode "serviceKey=$DATA_GO_KR_KEY" -d pageNo=1 -d numOfRows=1 -d dataType=JSON \
             -d base_date=$d -d base_time=$t -d nx=60 -d ny=127)
-          echo "http=$code $(grep -o '"resultCode":"[^"]*"\|"resultMsg":"[^"]*"\|returnAuthMsg>[^<]*' r.txt | head -2 | tr '\n' ' ') $(head -c 120 r.txt | tr -d '\n' | grep -v serviceKey)"
-          test "$code" = 200 && grep -q '"resultCode":"00"' r.txt
+          echo "http=$code $(grep -o '"resultCode" *: *"[^"]*"\|"resultMsg" *: *"[^"]*"\|returnAuthMsg>[^<]*' r.txt | head -2 | tr '\n' ' ') $(head -c 120 r.txt | tr -d '\n' | grep -v serviceKey)"
+          test "$code" = 200 && grep -q '"resultCode" *: *"00"' r.txt
